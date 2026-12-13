@@ -49,6 +49,19 @@ class FakeAccountRepository implements AccountRepository {
     return id ? this.accounts.get(id) ?? null : null;
   }
 
+  async rotateToken(accountId: string, currentTokenHash: string, newTokenHash: string): Promise<boolean> {
+    if (this.tokenHashes.get(currentTokenHash) !== accountId) return false;
+    this.tokenHashes.delete(currentTokenHash);
+    this.tokenHashes.set(newTokenHash, accountId);
+    return true;
+  }
+
+  async revokeToken(accountId: string, tokenHash: string): Promise<boolean> {
+    if (this.tokenHashes.get(tokenHash) !== accountId) return false;
+    this.tokenHashes.delete(tokenHash);
+    return true;
+  }
+
   async updateEncryptedKeyBundle(accountId: string, value: Record<string, unknown>): Promise<void> {
     const account = this.accounts.get(accountId);
     if (account) account.encryptedKeyBundle = value;
@@ -175,6 +188,45 @@ describe("account and quota API", () => {
     });
     expect(accepted.statusCode).toBe(200);
     expect(accepted.json().account.email).toBe("owner@example.com");
+  });
+
+  it("rotates the bearer token and immediately invalidates the previous token", async () => {
+    app = buildServer({ repository, allowRegistration: true });
+    const created = await register("rotate@example.com");
+    const oldToken = created.json().apiToken as string;
+    const rotated = await app.inject({
+      method: "POST", url: "/v1/account/tokens/rotate",
+      headers: { authorization: `Bearer ${oldToken}` },
+    });
+    expect(rotated.statusCode).toBe(200);
+    const newToken = rotated.json().apiToken as string;
+    expect(newToken).toMatch(/^lyx_[A-Za-z0-9_-]{43}$/);
+    const oldAccess = await app.inject({
+      method: "GET", url: "/v1/account",
+      headers: { authorization: `Bearer ${oldToken}` },
+    });
+    expect(oldAccess.statusCode).toBe(401);
+    const newAccess = await app.inject({
+      method: "GET", url: "/v1/account",
+      headers: { authorization: `Bearer ${newToken}` },
+    });
+    expect(newAccess.statusCode).toBe(200);
+  });
+
+  it("allows an account to revoke its current token", async () => {
+    app = buildServer({ repository, allowRegistration: true });
+    const created = await register("revoke@example.com");
+    const token = created.json().apiToken as string;
+    const revoked = await app.inject({
+      method: "DELETE", url: "/v1/account/tokens/current",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(revoked.statusCode).toBe(204);
+    const denied = await app.inject({
+      method: "GET", url: "/v1/account",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(denied.statusCode).toBe(401);
   });
 
   it("reserves quota atomically and prevents exceeding the free plan", async () => {
