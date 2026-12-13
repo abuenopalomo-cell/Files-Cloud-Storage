@@ -3,7 +3,9 @@ import {
   createFileId,
   createFileKey,
   decryptChunk,
+  decryptObjectMetadata,
   encryptChunk,
+  encryptObjectMetadata,
   unwrapFileKey,
   wrapFileKey,
 } from "../src/crypto/file-crypto.js";
@@ -60,6 +62,23 @@ describe("client-side file encryption", () => {
     await expect(
       decryptChunk(createFileKey(), fileId, 0, encrypted),
     ).rejects.toThrow();
+  });
+
+  it("encrypts metadata into a base64url envelope and binds it to the file ID", async () => {
+    const fileKey = createFileKey();
+    const fileId = createFileId();
+    const plaintext = new TextEncoder().encode(JSON.stringify({
+      filename: "private-name.txt",
+      folder: "private-folder",
+    }));
+    const encrypted = await encryptObjectMetadata(fileKey, fileId, plaintext);
+    expect(encrypted.version).toBe(1);
+    expect(encrypted.nonce).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    expect(encrypted.ciphertext).toMatch(/^[A-Za-z0-9_-]+$/);
+    const decrypted = await decryptObjectMetadata(fileKey, fileId, encrypted);
+    expect(new TextDecoder().decode(decrypted)).toBe(new TextDecoder().decode(plaintext));
+    await expect(decryptObjectMetadata(fileKey, createFileId(), encrypted)).rejects.toThrow();
+    await expect(decryptObjectMetadata(createFileKey(), fileId, encrypted)).rejects.toThrow();
   });
 
   it("wraps and unwraps a file key with authenticated context", async () => {

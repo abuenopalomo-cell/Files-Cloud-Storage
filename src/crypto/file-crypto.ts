@@ -8,6 +8,13 @@ export interface EncryptedChunk {
   ciphertext: Uint8Array;
 }
 
+export interface EncryptedMetadataEnvelope {
+  version: 1;
+  fileId: string;
+  nonce: string;
+  ciphertext: string;
+}
+
 export interface WrappedFileKey {
   version: 1;
   nonce: Uint8Array;
@@ -70,6 +77,34 @@ function wrapAad(fileId: Uint8Array): Uint8Array {
     encoder.encode("Files-Cloud-Storage:v1:file-key-wrap\0"),
     fileId,
   );
+}
+
+function metadataAad(fileId: Uint8Array): Uint8Array {
+  return concatBytes(
+    encoder.encode("Files-Cloud-Storage:v1:object-metadata\\0"),
+    fileId,
+  );
+}
+
+function encodeBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.byteLength; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return globalThis.btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function decodeBase64Url(value: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) {
+    throw new Error("Invalid base64url data");
+  }
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/") +
+    "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = globalThis.atob(base64);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
 function masterKeyAad(accountId: Uint8Array): Uint8Array {
@@ -231,4 +266,41 @@ export async function unwrapMasterKey(
   );
   assertLength(key, KEY_BYTES, "Unwrapped master key");
   return key;
+}
+
+/** Encrypt sensitive filenames and file metadata before sending them to the API. */
+export async function encryptObjectMetadata(
+  fileKey: Uint8Array,
+  fileId: Uint8Array,
+  plaintext: Uint8Array,
+): Promise<EncryptedMetadataEnvelope> {
+  assertLength(fileId, FILE_ID_BYTES, "File ID");
+  const sealed = await seal(fileKey, plaintext, metadataAad(fileId));
+  return {
+    version: 1,
+    fileId: encodeBase64Url(fileId),
+    nonce: encodeBase64Url(sealed.nonce),
+    ciphertext: encodeBase64Url(sealed.ciphertext),
+  };
+}
+
+/** Decrypt and authenticate client-side metadata; wrong file IDs fail closed. */
+export async function decryptObjectMetadata(
+  fileKey: Uint8Array,
+  fileId: Uint8Array,
+  envelope: EncryptedMetadataEnvelope,
+): Promise<Uint8Array> {
+  assertLength(fileId, FILE_ID_BYTES, "File ID");
+  if (envelope.version !== 1) throw new Error("Unsupported metadata version");
+  const encodedFileId = decodeBase64Url(envelope.fileId);
+  assertLength(encodedFileId, FILE_ID_BYTES, "Metadata file ID");
+  if (encodedFileId.some((byte, index) => byte !== fileId[index])) {
+    throw new Error("Metadata file ID does not match");
+  }
+  return open(
+    fileKey,
+    decodeBase64Url(envelope.nonce),
+    decodeBase64Url(envelope.ciphertext),
+    metadataAad(fileId),
+  );
 }
