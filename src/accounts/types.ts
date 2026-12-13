@@ -23,6 +23,21 @@ export interface QuotaReservation {
   expiresAt: string;
 }
 
+export interface EncryptedObjectRecord {
+  id: string;
+  encryptedMetadata: Record<string, unknown>;
+  ciphertextBytes: bigint;
+  state: "pending" | "ready";
+  createdAt: string;
+}
+
+export interface NewEncryptedObjectInput {
+  accountId: string;
+  reservationId: string;
+  encryptedMetadata: Record<string, unknown>;
+  ciphertextBytes: bigint;
+}
+
 export interface AccountRepository {
   createAccount(input: NewAccountInput): Promise<AccountRecord>;
   findAccountByTokenHash(tokenHash: string): Promise<AccountRecord | null>;
@@ -30,4 +45,8 @@ export interface AccountRepository {
   getUsage(accountId: string): Promise<AccountRecord | null>;
   reserveQuota(accountId: string, bytes: bigint, ttlSeconds: number): Promise<QuotaReservation | null>;
   releaseQuota(accountId: string, reservationId: string): Promise<boolean>;
+  createPendingObject(input: NewEncryptedObjectInput): Promise<EncryptedObjectRecord | null>;
+  listObjects(accountId: string): Promise<EncryptedObjectRecord[]>;
+  getObject(accountId: string, objectId: string): Promise<EncryptedObjectRecord | null>;
+  deleteObject(accountId: string, objectId: string): Promise<boolean>;
 }
