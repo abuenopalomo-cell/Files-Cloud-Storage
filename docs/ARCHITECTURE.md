@@ -27,7 +27,7 @@ Self-service registration is disabled automatically in production. Verified emai
 
 ## Encrypted metadata
 
-Clients encrypt filenames and other sensitive metadata with AES-256-GCM before sending it to the API. The metadata envelope carries a version, a fresh 96-bit nonce, and base64url-encoded ciphertext plus authentication tag. Associated data uses a domain-separated label and the opaque file ID, so a record cannot be moved to another file ID and still decrypt.
+Clients encrypt filenames and other sensitive metadata with AES-256-GCM before sending it to the API. The metadata envelope carries a version, an opaque 128-bit file ID, a fresh 96-bit nonce, and base64url-encoded ciphertext plus authentication tag. Associated data uses a domain-separated label and the opaque file ID, so a record cannot be moved to another file ID and still decrypt.
 
 The API validates the envelope's outer shape and stores it as opaque JSON. It cannot verify the encrypted content and never receives plaintext filenames or folder names. Metadata CRUD is scoped to the authenticated account. Metadata records are pending and tied to an active quota reservation; they do not represent a completed upload.
 
