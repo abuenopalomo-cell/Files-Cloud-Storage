@@ -1,11 +1,32 @@
+import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { quotaFor } from "../plans.js";
 import type {
   AccountRecord,
   AccountRepository,
+  EncryptedObjectRecord,
   NewAccountInput,
+  NewEncryptedObjectInput,
   QuotaReservation,
 } from "./types.js";
+
+interface ObjectRow {
+  id: string;
+  encrypted_metadata: Record<string, unknown>;
+  ciphertext_bytes: string;
+  state: "pending" | "ready";
+  created_at: Date;
+}
+
+function mapObject(row: ObjectRow): EncryptedObjectRecord {
+  return {
+    id: row.id,
+    encryptedMetadata: row.encrypted_metadata,
+    ciphertextBytes: BigInt(row.ciphertext_bytes),
+    state: row.state,
+    createdAt: row.created_at.toISOString(),
+  };
+}
 
 interface AccountRow {
   id: string;
@@ -166,6 +187,76 @@ export class PgAccountRepository implements AccountRepository {
       );
       return true;
     });
+  }
+
+  async createPendingObject(input: NewEncryptedObjectInput): Promise<EncryptedObjectRecord | null> {
+    return inTransaction(this.pool, async (client) => {
+      // Lock account first, matching quota reserve/release lock ordering.
+      const account = await client.query(
+        "SELECT id FROM accounts WHERE id = $1 FOR UPDATE",
+        [input.accountId],
+      );
+      if (account.rowCount === 0 || input.ciphertextBytes <= 0n) return null;
+
+      const reservationResult = await client.query<{ bytes: string }>(
+        `SELECT bytes::text
+         FROM quota_reservations
+         WHERE id = $1 AND account_id = $2
+           AND status = 'active' AND expires_at > NOW()
+         FOR UPDATE`,
+        [input.reservationId, input.accountId],
+      );
+      const reservation = reservationResult.rows[0];
+      if (!reservation || input.ciphertextBytes > BigInt(reservation.bytes)) return null;
+
+      const id = randomUUID();
+      const result = await client.query<ObjectRow>(
+        `INSERT INTO encrypted_objects
+           (id, account_id, reservation_id, encrypted_metadata, ciphertext_bytes, state)
+         VALUES ($1, $2, $3, $4::jsonb, $5, 'pending')
+         RETURNING id, encrypted_metadata, ciphertext_bytes::text, state, created_at`,
+        [
+          id,
+          input.accountId,
+          input.reservationId,
+          JSON.stringify(input.encryptedMetadata),
+          input.ciphertextBytes.toString(),
+        ],
+      );
+      const row = result.rows[0];
+      return row ? mapObject(row) : null;
+    });
+  }
+
+  async listObjects(accountId: string): Promise<EncryptedObjectRecord[]> {
+    const result = await this.pool.query<ObjectRow>(
+      `SELECT id, encrypted_metadata, ciphertext_bytes::text, state, created_at
+       FROM encrypted_objects
+       WHERE account_id = $1 AND state <> 'deleted'
+       ORDER BY created_at DESC`,
+      [accountId],
+    );
+    return result.rows.map(mapObject);
+  }
+
+  async getObject(accountId: string, objectId: string): Promise<EncryptedObjectRecord | null> {
+    const result = await this.pool.query<ObjectRow>(
+      `SELECT id, encrypted_metadata, ciphertext_bytes::text, state, created_at
+       FROM encrypted_objects
+       WHERE account_id = $1 AND id = $2 AND state <> 'deleted'`,
+      [accountId, objectId],
+    );
+    return result.rows[0] ? mapObject(result.rows[0]) : null;
+  }
+
+  async deleteObject(accountId: string, objectId: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE encrypted_objects
+       SET state = 'deleted', updated_at = NOW()
+       WHERE account_id = $1 AND id = $2 AND state <> 'deleted'`,
+      [accountId, objectId],
+    );
+    return (result.rowCount ?? 0) > 0;
   }
 
   private async expireReservations(client: PoolClient, accountId: string): Promise<void> {
