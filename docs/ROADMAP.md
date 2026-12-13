@@ -16,6 +16,7 @@
 - [x] File-key and account master-key wrapping
 - [x] Password and recovery-key unlock primitives
 - [x] Recovery-code encoding
+- [x] Authenticated client-side metadata encryption
 - [ ] Secure master-key persistence and platform keystore integration
 - [ ] Recovery confirmation UX and device-to-device migration
 - [ ] Key rotation, device enrollment/revocation, and authenticated sharing
@@ -30,9 +31,10 @@
 - [x] Quota usage endpoint
 - [x] Transactional quota reservations and owner-only release
 - [x] PostgreSQL concurrency integration test in CI
+- [x] Account-scoped encrypted metadata create/list/read/delete
 - [ ] Verified email/passkey enrollment and token rotation/revocation
 - [ ] Rate limits and abuse prevention
-- [ ] Object metadata CRUD and quota commit/reconciliation
+- [ ] Quota commit/reconciliation after successful uploads
 - [ ] Production-ready database backup/restore procedures
 
 ## 0.4 — Storage adapters
