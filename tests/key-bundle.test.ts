@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createAccountKeyBundle,
+  decodeRecoveryKey,
+  encodeRecoveryKey,
   unlockAccountWithPassword,
   unlockAccountWithRecoveryKey,
   type StoredAccountKeyBundleV1,
@@ -18,9 +20,13 @@ describe("account master-key bundle", () => {
     };
 
     const byPassword = await unlockAccountWithPassword("a long test passphrase", stored);
-    const byRecovery = await unlockAccountWithRecoveryKey(created.recoveryKey, stored);
+    const recoveryCode = await encodeRecoveryKey(created.recoveryKey);
+    const importedRecoveryKey = await decodeRecoveryKey(recoveryCode);
+    const byRecovery = await unlockAccountWithRecoveryKey(importedRecoveryKey, stored);
     expect(byPassword).toEqual(byRecovery);
     expect(byPassword.byteLength).toBe(32);
+    expect(recoveryCode.startsWith("LYX-REC1-")).toBe(true);
+    await expect(decodeRecoveryKey("not-a-recovery-code")).rejects.toThrow();
   }, 30000);
 
   it("rejects an incorrect password or recovery secret", async () => {
