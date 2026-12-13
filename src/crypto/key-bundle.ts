@@ -1,3 +1,4 @@
+import sodium from "libsodium-wrappers-sumo";
 import {
   createFileId,
   createFileKey,
@@ -96,4 +97,30 @@ export async function unlockAccountWithRecoveryKey(
     bundle.accountId,
     bundle.recoveryWrappedMasterKey,
   );
+}
+
+const RECOVERY_CODE_PREFIX = "LYX-REC1-";
+
+/** Encode a 256-bit recovery secret for one-time display and offline backup. */
+export async function encodeRecoveryKey(recoveryKey: Uint8Array): Promise<string> {
+  if (recoveryKey.byteLength !== 32) throw new Error("Recovery key must be exactly 32 bytes");
+  await sodium.ready;
+  return RECOVERY_CODE_PREFIX + sodium.to_base64(
+    recoveryKey,
+    sodium.base64_variants.URLSAFE_NO_PADDING,
+  );
+}
+
+/** Parse a recovery code. Authentication is still verified when unwrapping the master key. */
+export async function decodeRecoveryKey(recoveryCode: string): Promise<Uint8Array> {
+  if (!recoveryCode.startsWith(RECOVERY_CODE_PREFIX)) {
+    throw new Error("Unsupported recovery-code format");
+  }
+  await sodium.ready;
+  const key = sodium.from_base64(
+    recoveryCode.slice(RECOVERY_CODE_PREFIX.length),
+    sodium.base64_variants.URLSAFE_NO_PADDING,
+  );
+  if (key.byteLength !== 32) throw new Error("Invalid recovery-key length");
+  return key;
 }
