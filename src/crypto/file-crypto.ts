@@ -14,6 +14,12 @@ export interface WrappedFileKey {
   ciphertext: Uint8Array;
 }
 
+export interface WrappedMasterKey {
+  version: 1;
+  nonce: Uint8Array;
+  ciphertext: Uint8Array;
+}
+
 const KEY_BYTES = 32;
 const FILE_ID_BYTES = 16;
 const NONCE_BYTES = 12;
@@ -187,5 +193,35 @@ export async function unwrapFileKey(
     wrapAad(fileId),
   );
   assertLength(key, KEY_BYTES, "Unwrapped file key");
+  return key;
+}
+
+/** Wrap the account master key under a password-derived key-encryption key. */
+export async function wrapMasterKey(
+  keyEncryptionKey: Uint8Array,
+  accountId: Uint8Array,
+  masterKey: Uint8Array,
+): Promise<WrappedMasterKey> {
+  assertLength(accountId, FILE_ID_BYTES, "Account ID");
+  assertLength(masterKey, KEY_BYTES, "Master key");
+  const sealed = await seal(keyEncryptionKey, masterKey, masterKeyAad(accountId));
+  return { version: 1, ...sealed };
+}
+
+/** Unwrap the account master key; wrong keys or account IDs fail authentication. */
+export async function unwrapMasterKey(
+  keyEncryptionKey: Uint8Array,
+  accountId: Uint8Array,
+  wrapped: WrappedMasterKey,
+): Promise<Uint8Array> {
+  assertLength(accountId, FILE_ID_BYTES, "Account ID");
+  if (wrapped.version !== 1) throw new Error("Unsupported wrapped master-key version");
+  const key = await open(
+    keyEncryptionKey,
+    wrapped.nonce,
+    wrapped.ciphertext,
+    masterKeyAad(accountId),
+  );
+  assertLength(key, KEY_BYTES, "Unwrapped master key");
   return key;
 }
