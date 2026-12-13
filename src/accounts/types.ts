@@ -1,0 +1,33 @@
+import type { PlanId } from "../plans.js";
+
+export interface AccountRecord {
+  id: string;
+  email: string;
+  plan: PlanId;
+  usedBytes: bigint;
+  reservedBytes: bigint;
+  encryptedKeyBundle: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface NewAccountInput {
+  id: string;
+  email: string;
+  tokenHash: string;
+  encryptedKeyBundle: Record<string, unknown>;
+}
+
+export interface QuotaReservation {
+  id: string;
+  bytes: bigint;
+  expiresAt: string;
+}
+
+export interface AccountRepository {
+  createAccount(input: NewAccountInput): Promise<AccountRecord>;
+  findAccountByTokenHash(tokenHash: string): Promise<AccountRecord | null>;
+  updateEncryptedKeyBundle(accountId: string, bundle: Record<string, unknown>): Promise<void>;
+  getUsage(accountId: string): Promise<AccountRecord | null>;
+  reserveQuota(accountId: string, bytes: bigint, ttlSeconds: number): Promise<QuotaReservation | null>;
+  releaseQuota(accountId: string, reservationId: string): Promise<boolean>;
+}
