@@ -10,6 +10,7 @@ export interface EncryptedChunk {
 
 export interface EncryptedMetadataEnvelope {
   version: 1;
+  fileId: string;
   nonce: string;
   ciphertext: string;
 }
@@ -277,6 +278,7 @@ export async function encryptObjectMetadata(
   const sealed = await seal(fileKey, plaintext, metadataAad(fileId));
   return {
     version: 1,
+    fileId: encodeBase64Url(fileId),
     nonce: encodeBase64Url(sealed.nonce),
     ciphertext: encodeBase64Url(sealed.ciphertext),
   };
@@ -290,6 +292,11 @@ export async function decryptObjectMetadata(
 ): Promise<Uint8Array> {
   assertLength(fileId, FILE_ID_BYTES, "File ID");
   if (envelope.version !== 1) throw new Error("Unsupported metadata version");
+  const encodedFileId = decodeBase64Url(envelope.fileId);
+  assertLength(encodedFileId, FILE_ID_BYTES, "Metadata file ID");
+  if (encodedFileId.some((byte, index) => byte !== fileId[index])) {
+    throw new Error("Metadata file ID does not match");
+  }
   return open(
     fileKey,
     decodeBase64Url(envelope.nonce),
