@@ -41,6 +41,8 @@ export interface NewEncryptedObjectInput {
 export interface AccountRepository {
   createAccount(input: NewAccountInput): Promise<AccountRecord>;
   findAccountByTokenHash(tokenHash: string): Promise<AccountRecord | null>;
+  rotateToken(accountId: string, currentTokenHash: string, newTokenHash: string): Promise<boolean>;
+  revokeToken(accountId: string, tokenHash: string): Promise<boolean>;
   updateEncryptedKeyBundle(accountId: string, bundle: Record<string, unknown>): Promise<void>;
   getUsage(accountId: string): Promise<AccountRecord | null>;
   reserveQuota(accountId: string, bytes: bigint, ttlSeconds: number): Promise<QuotaReservation | null>;
