@@ -20,18 +20,28 @@
 - src/crypto/password-kdf.ts derives a 256-bit key-encryption key with libsodium Argon2id using the interactive baseline parameters and a fresh 16-byte salt.
 - src/crypto/key-bundle.ts wraps the account master key independently under the password-derived key and a random 256-bit recovery secret.
 - Recovery secrets can be exported as a versioned URL-safe Base64 code. The code is secret and must never be uploaded or logged.
-- Automated tests cover chunk integrity, key wrapping, KDF determinism, password and recovery unlock, recovery-code encoding, and local storage path validation.
+- Fastify account routes authenticate with random 256-bit bearer tokens. Only SHA-256 token hashes are stored in PostgreSQL.
+- PostgreSQL migrations define accounts, token hashes, quota reservations, and a future opaque encrypted-object metadata table.
+- Quota reservation/release operations use transactions and account-row locks. Reservation IDs are scoped to their owning account.
+- CI runs PostgreSQL 16 and tests concurrent reservations against the actual database.
 
-This is only a cryptographic primitive layer. It is not yet a complete E2EE product or an audited implementation. The Argon2id wrapper is synchronous after initialization; web clients must run it in a Worker.
+## Important limits
+
+- Email addresses are stored in plaintext by the API.
+- Development account registration is disabled automatically when NODE_ENV=production. Do not enable production registration until verified enrollment, abuse controls, token rotation/revocation, rate limits, HTTPS deployment, and incident handling exist.
+- API bearer tokens are authentication credentials, not E2EE keys. The raw token is returned once and only its SHA-256 hash is stored. Clients must store it in secure OS-backed storage.
+- The encrypted key-bundle JSON must contain ciphertext and public KDF metadata only. Never include a raw recovery secret, password, or master key.
+- The quota reservation API reserves capacity only. It does not accept or store file data.
 
 ## Not implemented — blocks production uploads
 
-- Secure persistence and platform keystore integration for unlocked master keys.
+- Secure persistence and platform keystore integration for unlocked master keys and API tokens.
 - Recovery confirmation UX, account enrollment, and device-to-device migration.
+- Token rotation/revocation, verified email/passkey enrollment, rate limiting, and abuse prevention.
 - Key rotation, device enrollment/revocation, and authenticated sharing.
 - Client streaming/manifest format and resumable upload orchestration.
-- Account authentication, object authorization, quota reservation/commit, and abuse controls.
-- Independent security review and documented recovery/restore drills.
+- Object authorization, upload/download endpoints, quota commit/reconciliation, and storage lifecycle controls.
+- Independent security review and documented backup/restore drills.
 
 The API must never receive passwords or key material. Do not expose production upload endpoints until the missing controls and review are complete.
 
@@ -45,4 +55,4 @@ The API must never receive passwords or key material. Do not expose production u
 - Backups and tested restore procedures.
 - Security incident and account deletion procedures.
 
-Until these controls and the missing key-management components are complete, keep upload endpoints disabled and do not store personal or sensitive files in this project.
+Until these controls and the missing key-management components are complete, keep uploads disabled and do not store personal or sensitive files in this project.
