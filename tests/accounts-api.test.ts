@@ -87,21 +87,20 @@ class FakeAccountRepository implements AccountRepository {
 
   async listObjects(accountId: string): Promise<EncryptedObjectRecord[]> {
     return [...this.objects.values()]
-      .filter((object) => object.accountId === accountId && object.state !== "deleted")
+      .filter((object) => object.accountId === accountId)
       .map(({ accountId: _accountId, ...object }) => object);
   }
 
   async getObject(accountId: string, objectId: string): Promise<EncryptedObjectRecord | null> {
     const object = this.objects.get(objectId);
-    if (!object || object.accountId !== accountId || object.state === "deleted") return null;
+    if (!object || object.accountId !== accountId) return null;
     const { accountId: _accountId, ...record } = object;
     return record;
   }
 
   async deleteObject(accountId: string, objectId: string): Promise<boolean> {
     const object = this.objects.get(objectId);
-    if (!object || object.accountId !== accountId || object.state === "deleted") return false;
-    object.state = "pending";
+    if (!object || object.accountId !== accountId) return false;
     this.objects.delete(objectId);
     return true;
   }
