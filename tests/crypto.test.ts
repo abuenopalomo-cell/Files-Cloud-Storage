@@ -49,14 +49,16 @@ describe("client-side file encryption", () => {
   });
 
   it("rejects the wrong key", async () => {
+    const fileKey = createFileKey();
+    const fileId = createFileId();
     const encrypted = await encryptChunk(
-      createFileKey(),
-      createFileId(),
+      fileKey,
+      fileId,
       0,
       new Uint8Array([10]),
     );
     await expect(
-      decryptChunk(createFileKey(), createFileId(), 0, encrypted),
+      decryptChunk(createFileKey(), fileId, 0, encrypted),
     ).rejects.toThrow();
   });
 
