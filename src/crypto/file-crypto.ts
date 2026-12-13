@@ -72,6 +72,13 @@ function wrapAad(fileId: Uint8Array): Uint8Array {
   );
 }
 
+function masterKeyAad(accountId: Uint8Array): Uint8Array {
+  return concatBytes(
+    encoder.encode("Files-Cloud-Storage:v1:master-key-wrap\0"),
+    accountId,
+  );
+}
+
 async function importAesKey(rawKey: Uint8Array): Promise<CryptoKey> {
   assertLength(rawKey, KEY_BYTES, "AES-256 key");
   return globalThis.crypto.subtle.importKey(
