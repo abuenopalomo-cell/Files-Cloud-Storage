@@ -6,14 +6,21 @@
 - [x] Plan quota model
 - [x] Local opaque-object storage adapter
 - [x] Initial tests and CI
-- [ ] Run CI and verify on the developer device
+- [x] CI verified for typecheck, production build, and tests
+- [ ] Verify on the developer device
 
 ## 0.2 — Client cryptography
-- [ ] Select and pin a maintained cryptographic library
-- [ ] Authenticated chunked file encryption
-- [ ] Key hierarchy, recovery, and device enrollment
+- [x] Select and pin client cryptographic dependencies
+- [x] Authenticated chunk encryption
+- [x] Argon2id key-derivation primitive
+- [x] File-key and account master-key wrapping
+- [x] Password and recovery-key unlock primitives
+- [x] Recovery-code encoding
+- [ ] Secure master-key persistence and platform keystore integration
+- [ ] Recovery confirmation UX and device-to-device migration
+- [ ] Key rotation, device enrollment/revocation, and authenticated sharing
 - [ ] Cross-platform test vectors
-- [ ] Security review before any real user data
+- [ ] Independent security review before any real user data
 
 ## 0.3 — Accounts and metadata
 - [ ] Authentication and session management

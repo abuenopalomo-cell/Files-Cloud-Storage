@@ -16,7 +16,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "fastify": "^5.2.1"
+    "fastify": "^5.2.1",
+    "libsodium-wrappers-sumo": "0.8.4"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
