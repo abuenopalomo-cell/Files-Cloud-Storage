@@ -99,6 +99,33 @@ export class PgAccountRepository implements AccountRepository {
     return result.rows[0] ? mapAccount(result.rows[0]) : null;
   }
 
+  async rotateToken(accountId: string, currentTokenHash: string, newTokenHash: string): Promise<boolean> {
+    return inTransaction(this.pool, async (client) => {
+      const account = await client.query("SELECT id FROM accounts WHERE id = $1 FOR UPDATE", [accountId]);
+      if (account.rowCount === 0) return false;
+      const revoked = await client.query(
+        `UPDATE api_tokens SET revoked_at = NOW()
+         WHERE token_hash = $1 AND account_id = $2 AND revoked_at IS NULL`,
+        [currentTokenHash, accountId],
+      );
+      if ((revoked.rowCount ?? 0) !== 1) return false;
+      await client.query(
+        "INSERT INTO api_tokens (token_hash, account_id) VALUES ($1, $2)",
+        [newTokenHash, accountId],
+      );
+      return true;
+    });
+  }
+
+  async revokeToken(accountId: string, tokenHash: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE api_tokens SET revoked_at = NOW()
+       WHERE token_hash = $1 AND account_id = $2 AND revoked_at IS NULL`,
+      [tokenHash, accountId],
+    );
+    return (result.rowCount ?? 0) === 1;
+  }
+
   async updateEncryptedKeyBundle(accountId: string, bundle: Record<string, unknown>): Promise<void> {
     await this.pool.query(
       "UPDATE accounts SET encrypted_key_bundle = $2::jsonb, updated_at = NOW() WHERE id = $1",
