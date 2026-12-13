@@ -3,35 +3,37 @@
 ## Non-negotiable E2EE rules
 
 - Encryption and decryption happen on trusted client devices.
-- The server must never receive plaintext file contents, content keys, recovery keys, passwords, or private identity keys.
+- The server must never receive plaintext file contents, content keys, master keys, recovery keys, passwords, or private identity keys.
 - Filenames, folder names, previews, and sensitive metadata must be encrypted client-side.
 - Use reviewed cryptographic primitives and authenticated encryption; do not design custom cryptography.
-- Use independent random per-file content keys and a documented key-wrapping hierarchy.
-- Provide a recovery mechanism that remains under user control. If all recovery material is lost, the service cannot restore plaintext.
+- Use independent random per-account master keys and per-file content keys.
+- Recovery material remains under user control. If both the password and recovery material are lost, the service cannot restore plaintext.
 - Shared links must carry decryption material in a URL fragment or another channel that is not sent to the server.
-- Avoid logging tokens, filenames, keys, or file contents.
+- Avoid logging tokens, filenames, keys, passwords, or file contents.
 
 ## Implemented foundation
 
-- src/crypto/file-crypto.ts uses Web Crypto AES-256-GCM for client-side chunk encryption.
+- src/crypto/file-crypto.ts uses Web Crypto AES-256-GCM for client-side chunk encryption and authenticated key wrapping.
 - Each file uses a random 256-bit content key and opaque 128-bit file ID.
+- Each account uses a random 256-bit master key and opaque 128-bit account ID.
 - Each chunk receives a fresh 96-bit nonce; the file ID and chunk index are authenticated as associated data.
-- File-key wrapping is supported with a separate 256-bit key-encryption key and domain-separated associated data.
 - src/crypto/password-kdf.ts derives a 256-bit key-encryption key with libsodium Argon2id using the interactive baseline parameters and a fresh 16-byte salt.
-- KDF descriptors retain the algorithm and cost parameters needed to reproduce the derived key.
-- Automated tests cover chunk round trips, empty chunks, nonce freshness, ciphertext tampering, wrong keys, context binding, KDF determinism, and local storage path validation.
+- src/crypto/key-bundle.ts wraps the account master key independently under the password-derived key and a random 256-bit recovery secret.
+- Recovery secrets can be exported as a versioned URL-safe Base64 code. The code is secret and must never be uploaded or logged.
+- Automated tests cover chunk integrity, key wrapping, KDF determinism, password and recovery unlock, recovery-code encoding, and local storage path validation.
 
-This is only a cryptographic primitive layer. It is not yet a complete E2EE product or an audited implementation. The Argon2id wrapper is synchronous after initialization; web clients must run it in a Worker to avoid blocking the UI.
+This is only a cryptographic primitive layer. It is not yet a complete E2EE product or an audited implementation. The Argon2id wrapper is synchronous after initialization; web clients must run it in a Worker.
 
 ## Not implemented — blocks production uploads
 
-- Master-key hierarchy and secure root-key storage.
-- Recovery codes/keys, recovery flow, key rotation, device enrollment/revocation, and authenticated sharing.
+- Secure persistence and platform keystore integration for unlocked master keys.
+- Recovery confirmation UX, account enrollment, and device-to-device migration.
+- Key rotation, device enrollment/revocation, and authenticated sharing.
 - Client streaming/manifest format and resumable upload orchestration.
 - Account authentication, object authorization, quota reservation/commit, and abuse controls.
 - Independent security review and documented recovery/restore drills.
 
-The key-wrapping function accepts an already-derived key-encryption key. It does not derive keys from passwords itself. Do not send passwords or key material to the API.
+The API must never receive passwords or key material. Do not expose production upload endpoints until the missing controls and review are complete.
 
 ## Operational controls required before production
 
