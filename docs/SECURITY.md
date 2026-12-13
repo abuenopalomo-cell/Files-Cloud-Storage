@@ -30,7 +30,7 @@
 - Development account registration is disabled automatically when NODE_ENV=production. Do not enable production registration until verified enrollment, abuse controls, token rotation/revocation, rate limits, HTTPS deployment, and incident handling exist.
 - API bearer tokens are authentication credentials, not E2EE keys. The raw token is returned once and only its SHA-256 hash is stored. Clients must store it in secure OS-backed storage.
 - The encrypted key-bundle JSON must contain ciphertext and public KDF metadata only. Never include a raw recovery secret, password, or master key.
-- The metadata API accepts only a versioned base64url AES-GCM envelope shape. It cannot prove the client encrypted the data; this is a client/server contract.
+- The metadata API accepts only a versioned base64url AES-GCM envelope containing an opaque 128-bit file ID, 96-bit nonce, and ciphertext+tag. It cannot prove the client encrypted the data; this is a client/server contract.
 - Metadata records remain pending and do not mean file bytes have been uploaded or quota consumed.
 
 ## Not implemented — blocks production uploads
