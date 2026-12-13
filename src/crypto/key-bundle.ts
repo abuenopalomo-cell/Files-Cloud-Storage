@@ -35,10 +35,12 @@ export async function createAccountKeyBundle(
   const accountId = createFileId();
   const masterKey = createFileKey();
   const recoveryKey = createFileKey();
-  const passwordKdf = await createPasswordKdfDescriptor();
-  const passwordKey = await deriveKeyEncryptionKey(password, passwordKdf);
+  let passwordKey: Uint8Array | undefined;
+  let completed = false;
 
   try {
+    const passwordKdf = await createPasswordKdfDescriptor();
+    passwordKey = await deriveKeyEncryptionKey(password, passwordKdf);
     const passwordWrappedMasterKey = await wrapMasterKey(
       passwordKey,
       accountId,
@@ -49,6 +51,7 @@ export async function createAccountKeyBundle(
       accountId,
       masterKey,
     );
+    completed = true;
     return {
       version: 1,
       accountId,
@@ -58,8 +61,9 @@ export async function createAccountKeyBundle(
       recoveryKey,
     };
   } finally {
-    passwordKey.fill(0);
+    passwordKey?.fill(0);
     masterKey.fill(0);
+    if (!completed) recoveryKey.fill(0);
   }
 }
 
