@@ -15,9 +15,9 @@ Quotas use decimal gigabytes (1 GB = 1,000,000,000 bytes).
 
 ## Current status
 
-**Milestone 0.1 — development foundation.** The repository contains a health-only Fastify API, plan/quota model, local opaque-object storage adapter, browser-compatible AES-256-GCM chunk-encryption primitives, file-key wrapping primitives, tests, and design/security documents.
+**Milestone 0.1 — development foundation.** The repository contains a health-only Fastify API, plan/quota model, local opaque-object storage adapter, browser-compatible AES-256-GCM chunk-encryption primitives, file-key wrapping, and a libsodium Argon2id key-derivation module with tests.
 
-This is not a production cloud service. There are no account or upload/download endpoints, no password key derivation or complete recovery/key-management flow, no database, and no web/Android client yet. Do not upload personal or sensitive files.
+This is not a production cloud service. There are no account or upload/download endpoints, no complete recovery/key-management flow, no database, and no web/Android client yet. Do not upload personal or sensitive files.
 
 End-to-end encryption (E2EE) is mandatory. The API must only receive ciphertext; the remaining client key-management work and independent security review are release blockers.
 
@@ -41,7 +41,7 @@ The API currently exposes only GET /health. It does not expose public upload, do
 - Quota model: plan limits enforced in bytes.
 - Storage: provider interface; local adapter for development.
 - Future providers: S3-compatible object storage and self-hosted storage.
-- E2EE primitives: Web Crypto AES-256-GCM; see [CRYPTO_FORMAT.md](docs/CRYPTO_FORMAT.md) and [SECURITY.md](docs/SECURITY.md).
+- E2EE primitives: Web Crypto AES-256-GCM and libsodium Argon2id; see [CRYPTO_FORMAT.md](docs/CRYPTO_FORMAT.md) and [SECURITY.md](docs/SECURITY.md).
 - Automation: Lunyx Automaton may propose code changes and run tests, but releases and infrastructure changes require human approval.
 
 See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SECURITY.md](docs/SECURITY.md), and [ROADMAP.md](docs/ROADMAP.md).
