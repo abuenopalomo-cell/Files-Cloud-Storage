@@ -1,6 +1,6 @@
 # Roadmap
 
-## 0.1 — Foundation (current)
+## 0.1 — Foundation
 - [x] Repository structure and development scripts
 - [x] Fastify health endpoint
 - [x] Plan quota model
@@ -22,11 +22,18 @@
 - [ ] Cross-platform test vectors
 - [ ] Independent security review before any real user data
 
-## 0.3 — Accounts and metadata
-- [ ] Authentication and session management
-- [ ] Database schema and migrations
-- [ ] Encrypted metadata model
-- [ ] Quota reservations and concurrent upload safety
+## 0.3 — Accounts and metadata (in progress)
+- [x] PostgreSQL schema and versioned migration runner
+- [x] Development account creation with random bearer tokens
+- [x] Store only token hashes in PostgreSQL
+- [x] Authenticated account and encrypted-key-envelope endpoints
+- [x] Quota usage endpoint
+- [x] Transactional quota reservations and owner-only release
+- [x] PostgreSQL concurrency integration test in CI
+- [ ] Verified email/passkey enrollment and token rotation/revocation
+- [ ] Rate limits and abuse prevention
+- [ ] Object metadata CRUD and quota commit/reconciliation
+- [ ] Production-ready database backup/restore procedures
 
 ## 0.4 — Storage adapters
 - [ ] S3-compatible provider
