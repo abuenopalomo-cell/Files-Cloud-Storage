@@ -50,7 +50,7 @@ Send the API token as `Authorization: Bearer <token>`. Store it in secure device
 - `GET /v1/objects/metadata` and `GET /v1/objects/metadata/:objectId`: list or read only the authenticated account's opaque metadata.
 - `DELETE /v1/objects/metadata/:objectId`: soft-delete the account's metadata record.
 
-Metadata envelopes use version 1, a 96-bit nonce encoded as 16-character base64url, and AES-GCM ciphertext+tag encoded as base64url. The client helper is `encryptObjectMetadata()`. Metadata records remain pending; this API does not transfer or store file bytes and does not commit quota usage.
+Metadata envelopes use version 1, an opaque 128-bit file ID encoded as 22-character base64url, a 96-bit nonce encoded as 16-character base64url, and AES-GCM ciphertext+tag encoded as base64url. The client helper is `encryptObjectMetadata()`. Metadata records remain pending; this API does not transfer or store file bytes and does not commit quota usage.
 
 ## Architecture
 
