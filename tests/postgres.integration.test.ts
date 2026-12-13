@@ -21,6 +21,49 @@ const suite = describe.skipIf(!databaseUrl)("PostgreSQL account repository integ
     await pool.end();
   });
 
+  it("stores encrypted metadata only under the account that owns its reservation", async () => {
+    const id = randomUUID();
+    accountIds.push(id);
+    const tokenHash = createHash("sha256").update(randomBytes(32)).digest("hex");
+    await repository.createAccount({
+      id,
+      email: `metadata+${id}@example.test`,
+      tokenHash,
+      encryptedKeyBundle: {
+        version: 1,
+        accountId: "opaque",
+        passwordKdf: { version: 1 },
+        passwordWrappedMasterKey: { ciphertext: "opaque" },
+        recoveryWrappedMasterKey: { ciphertext: "opaque" },
+      },
+    });
+    const reservation = await repository.reserveQuota(id, 4096n, 900);
+    expect(reservation).not.toBeNull();
+    const encryptedMetadata = {
+      version: 1,
+      fileId: "A".repeat(22),
+      nonce: "B".repeat(16),
+      ciphertext: "C".repeat(22),
+    };
+    const object = await repository.createPendingObject({
+      accountId: id,
+      reservationId: reservation!.id,
+      encryptedMetadata,
+      ciphertextBytes: 2048n,
+    });
+    expect(object?.state).toBe("pending");
+    expect(await repository.createPendingObject({
+      accountId: id,
+      reservationId: reservation!.id,
+      encryptedMetadata,
+      ciphertextBytes: 2048n,
+    })).toBeNull();
+    expect((await repository.listObjects(id))).toHaveLength(1);
+    expect((await repository.getObject(id, object!.id))?.encryptedMetadata).toEqual(encryptedMetadata);
+    expect(await repository.deleteObject(id, object!.id)).toBe(true);
+    expect(await repository.getObject(id, object!.id)).toBeNull();
+  }, 30_000);
+
   it("serializes concurrent quota reservations and releases only reserved bytes", async () => {
     const id = randomUUID();
     accountIds.push(id);
