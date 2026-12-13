@@ -17,19 +17,21 @@
 - Each file uses a random 256-bit content key and opaque 128-bit file ID.
 - Each chunk receives a fresh 96-bit nonce; the file ID and chunk index are authenticated as associated data.
 - File-key wrapping is supported with a separate 256-bit key-encryption key and domain-separated associated data.
-- Automated tests cover round trips, empty chunks, nonce freshness, ciphertext tampering, wrong keys, wrong file IDs, wrong chunk indices, and malformed inputs.
+- src/crypto/password-kdf.ts derives a 256-bit key-encryption key with libsodium Argon2id using the interactive baseline parameters and a fresh 16-byte salt.
+- KDF descriptors retain the algorithm and cost parameters needed to reproduce the derived key.
+- Automated tests cover chunk round trips, empty chunks, nonce freshness, ciphertext tampering, wrong keys, context binding, KDF determinism, and local storage path validation.
 
-This is only a cryptographic primitive layer. It is not yet a complete E2EE product or an audited implementation.
+This is only a cryptographic primitive layer. It is not yet a complete E2EE product or an audited implementation. The Argon2id wrapper is synchronous after initialization; web clients must run it in a Worker to avoid blocking the UI.
 
 ## Not implemented — blocks production uploads
 
-- Argon2id password-based key derivation with reviewed parameters and a maintained implementation.
-- Master-key hierarchy, recovery codes, key rotation, device enrollment/revocation, and authenticated sharing.
+- Master-key hierarchy and secure root-key storage.
+- Recovery codes/keys, recovery flow, key rotation, device enrollment/revocation, and authenticated sharing.
 - Client streaming/manifest format and resumable upload orchestration.
 - Account authentication, object authorization, quota reservation/commit, and abuse controls.
 - Independent security review and documented recovery/restore drills.
 
-The key-wrapping function accepts an already-derived key-encryption key. It does not derive keys from passwords. Do not send passwords or key material to the API.
+The key-wrapping function accepts an already-derived key-encryption key. It does not derive keys from passwords itself. Do not send passwords or key material to the API.
 
 ## Operational controls required before production
 
