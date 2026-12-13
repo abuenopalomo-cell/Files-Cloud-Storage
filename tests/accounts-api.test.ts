@@ -215,7 +215,7 @@ describe("account and quota API", () => {
       payload: {
         reservationId: reservation.json().reservationId,
         ciphertextBytes: "2048",
-        encryptedMetadata: { version: 1, nonce: "A".repeat(16), ciphertext: "B".repeat(22) },
+        encryptedMetadata: { version: 1, fileId: "C".repeat(22), nonce: "A".repeat(16), ciphertext: "B".repeat(22) },
       },
     });
     expect(created.statusCode).toBe(201);
