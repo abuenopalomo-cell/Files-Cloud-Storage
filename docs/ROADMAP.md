@@ -13,9 +13,12 @@
 - [x] Select and pin client cryptographic dependencies
 - [x] Authenticated chunk encryption
 - [x] Argon2id key-derivation primitive
-- [x] File-key wrapping primitive
-- [ ] Master-key hierarchy and secure root-key storage
-- [ ] Recovery and device enrollment/revocation
+- [x] File-key and account master-key wrapping
+- [x] Password and recovery-key unlock primitives
+- [x] Recovery-code encoding
+- [ ] Secure master-key persistence and platform keystore integration
+- [ ] Recovery confirmation UX and device-to-device migration
+- [ ] Key rotation, device enrollment/revocation, and authenticated sharing
 - [ ] Cross-platform test vectors
 - [ ] Independent security review before any real user data
 
