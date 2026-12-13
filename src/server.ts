@@ -28,6 +28,16 @@ function parseEncryptedBundle(value: unknown): Record<string, unknown> | null {
   return value;
 }
 
+function parseEncryptedMetadata(value: unknown): Record<string, unknown> | null {
+  if (!isRecord(value) || value.version !== 1 ||
+      typeof value.nonce !== "string" || typeof value.ciphertext !== "string") return null;
+  // AES-GCM nonce (96-bit) and ciphertext+tag are URL-safe Base64 without padding.
+  if (!/^[A-Za-z0-9_-]{16}$/.test(value.nonce) ||
+      !/^[A-Za-z0-9_-]{22,20000}$/.test(value.ciphertext)) return null;
+  if (Buffer.byteLength(JSON.stringify(value), "utf8") > MAX_ENVELOPE_BYTES) return null;
+  return value;
+}
+
 function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
@@ -198,6 +208,86 @@ export function buildServer(options: ServerOptions = {}) {
     }
     const released = await repository.releaseQuota(account.id, params.reservationId);
     if (!released) return reply.code(404).send({ error: "reservation_not_found" });
+    return reply.code(204).send();
+  });
+
+  app.post("/v1/objects/metadata", async (request, reply) => {
+    setNoStore(reply);
+    const account = await requireAccount(request, reply);
+    if (!account || !repository) return;
+    if (!isRecord(request.body) ||
+        typeof request.body.reservationId !== "string" ||
+        !UUID_PATTERN.test(request.body.reservationId) ||
+        typeof request.body.ciphertextBytes !== "string" ||
+        !/^[1-9][0-9]{0,14}$/.test(request.body.ciphertextBytes)) {
+      return reply.code(400).send({ error: "invalid_object_metadata_request" });
+    }
+    const encryptedMetadata = parseEncryptedMetadata(request.body.encryptedMetadata);
+    if (!encryptedMetadata) {
+      return reply.code(400).send({ error: "invalid_encrypted_metadata" });
+    }
+    const object = await repository.createPendingObject({
+      accountId: account.id,
+      reservationId: request.body.reservationId,
+      encryptedMetadata,
+      ciphertextBytes: BigInt(request.body.ciphertextBytes),
+    });
+    if (!object) {
+      return reply.code(409).send({ error: "reservation_invalid_or_too_small" });
+    }
+    return reply.code(201).send({
+      id: object.id,
+      ciphertextBytes: object.ciphertextBytes.toString(),
+      state: object.state,
+      createdAt: object.createdAt,
+    });
+  });
+
+  app.get("/v1/objects/metadata", async (request, reply) => {
+    setNoStore(reply);
+    const account = await requireAccount(request, reply);
+    if (!account || !repository) return;
+    const objects = await repository.listObjects(account.id);
+    return {
+      objects: objects.map((object) => ({
+        id: object.id,
+        encryptedMetadata: object.encryptedMetadata,
+        ciphertextBytes: object.ciphertextBytes.toString(),
+        state: object.state,
+        createdAt: object.createdAt,
+      })),
+    };
+  });
+
+  app.get("/v1/objects/metadata/:objectId", async (request, reply) => {
+    setNoStore(reply);
+    const account = await requireAccount(request, reply);
+    if (!account || !repository) return;
+    const params = request.params as { objectId?: string };
+    if (!params.objectId || !UUID_PATTERN.test(params.objectId)) {
+      return reply.code(400).send({ error: "invalid_object_id" });
+    }
+    const object = await repository.getObject(account.id, params.objectId);
+    if (!object) return reply.code(404).send({ error: "object_not_found" });
+    return {
+      id: object.id,
+      encryptedMetadata: object.encryptedMetadata,
+      ciphertextBytes: object.ciphertextBytes.toString(),
+      state: object.state,
+      createdAt: object.createdAt,
+    };
+  });
+
+  app.delete("/v1/objects/metadata/:objectId", async (request, reply) => {
+    setNoStore(reply);
+    const account = await requireAccount(request, reply);
+    if (!account || !repository) return;
+    const params = request.params as { objectId?: string };
+    if (!params.objectId || !UUID_PATTERN.test(params.objectId)) {
+      return reply.code(400).send({ error: "invalid_object_id" });
+    }
+    const deleted = await repository.deleteObject(account.id, params.objectId);
+    if (!deleted) return reply.code(404).send({ error: "object_not_found" });
     return reply.code(204).send();
   });
 
