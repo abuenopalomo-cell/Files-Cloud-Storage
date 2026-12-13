@@ -7,6 +7,8 @@ import type {
   AccountRecord,
   AccountRepository,
   NewAccountInput,
+  NewEncryptedObjectInput,
+  EncryptedObjectRecord,
   QuotaReservation,
 } from "../src/accounts/types.js";
 
@@ -22,6 +24,7 @@ class FakeAccountRepository implements AccountRepository {
   readonly accounts = new Map<string, AccountRecord>();
   readonly tokenHashes = new Map<string, string>();
   readonly reservations = new Map<string, { accountId: string; bytes: bigint; active: boolean }>();
+  readonly objects = new Map<string, EncryptedObjectRecord & { accountId: string }>();
 
   async createAccount(input: NewAccountInput): Promise<AccountRecord> {
     if ([...this.accounts.values()].some((account) => account.email === input.email)) {
@@ -64,6 +67,43 @@ class FakeAccountRepository implements AccountRepository {
     const expiresAt = new Date(Date.now() + 900_000).toISOString();
     this.reservations.set(id, { accountId, bytes, active: true });
     return { id, bytes, expiresAt };
+  }
+
+  async createPendingObject(input: NewEncryptedObjectInput): Promise<EncryptedObjectRecord | null> {
+    const reservation = this.reservations.get(input.reservationId);
+    if (!reservation || !reservation.active || reservation.accountId !== input.accountId ||
+        input.ciphertextBytes <= 0n || input.ciphertextBytes > reservation.bytes) return null;
+    const object: EncryptedObjectRecord & { accountId: string } = {
+      id: randomUUID(),
+      accountId: input.accountId,
+      encryptedMetadata: input.encryptedMetadata,
+      ciphertextBytes: input.ciphertextBytes,
+      state: "pending",
+      createdAt: new Date().toISOString(),
+    };
+    this.objects.set(object.id, object);
+    return object;
+  }
+
+  async listObjects(accountId: string): Promise<EncryptedObjectRecord[]> {
+    return [...this.objects.values()]
+      .filter((object) => object.accountId === accountId && object.state !== "deleted")
+      .map(({ accountId: _accountId, ...object }) => object);
+  }
+
+  async getObject(accountId: string, objectId: string): Promise<EncryptedObjectRecord | null> {
+    const object = this.objects.get(objectId);
+    if (!object || object.accountId !== accountId || object.state === "deleted") return null;
+    const { accountId: _accountId, ...record } = object;
+    return record;
+  }
+
+  async deleteObject(accountId: string, objectId: string): Promise<boolean> {
+    const object = this.objects.get(objectId);
+    if (!object || object.accountId !== accountId || object.state === "deleted") return false;
+    object.state = "pending";
+    this.objects.delete(objectId);
+    return true;
   }
 
   async releaseQuota(accountId: string, reservationId: string): Promise<boolean> {
@@ -155,6 +195,48 @@ describe("account and quota API", () => {
     expect(denied.statusCode).toBe(409);
     const usage = await app.inject({ method: "GET", url: "/v1/account/usage", headers });
     expect(usage.json().reservedBytes).toBe("29999999999");
+  });
+
+  it("stores only opaque metadata and scopes object records to their owner", async () => {
+    app = buildServer({ repository, allowRegistration: true });
+    const first = await register("metadata-owner@example.com");
+    const second = await register("metadata-other@example.com");
+    const firstToken = first.json().apiToken as string;
+    const secondToken = second.json().apiToken as string;
+    const firstHeaders = { authorization: `Bearer ${firstToken}` };
+    const secondHeaders = { authorization: `Bearer ${secondToken}` };
+
+    const reservation = await app.inject({
+      method: "POST", url: "/v1/quota/reservations", headers: firstHeaders,
+      payload: { bytes: "4096" },
+    });
+    const created = await app.inject({
+      method: "POST", url: "/v1/objects/metadata", headers: firstHeaders,
+      payload: {
+        reservationId: reservation.json().reservationId,
+        ciphertextBytes: "2048",
+        encryptedMetadata: { version: 1, nonce: "A".repeat(16), ciphertext: "B".repeat(22) },
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().state).toBe("pending");
+    const objectId = created.json().id as string;
+
+    const denied = await app.inject({
+      method: "GET", url: `/v1/objects/metadata/${objectId}`, headers: secondHeaders,
+    });
+    expect(denied.statusCode).toBe(404);
+
+    const listed = await app.inject({
+      method: "GET", url: "/v1/objects/metadata", headers: firstHeaders,
+    });
+    expect(listed.json().objects).toHaveLength(1);
+    expect(listed.json().objects[0].encryptedMetadata.ciphertext).toBe("B".repeat(22));
+
+    const deleted = await app.inject({
+      method: "DELETE", url: `/v1/objects/metadata/${objectId}`, headers: firstHeaders,
+    });
+    expect(deleted.statusCode).toBe(204);
   });
 
   it("allows only the owning account to release a reservation", async () => {
