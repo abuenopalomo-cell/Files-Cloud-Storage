@@ -209,6 +209,12 @@ export class PgAccountRepository implements AccountRepository {
       const reservation = reservationResult.rows[0];
       if (!reservation || input.ciphertextBytes > BigInt(reservation.bytes)) return null;
 
+      const existingObject = await client.query(
+        "SELECT id FROM encrypted_objects WHERE reservation_id = $1",
+        [input.reservationId],
+      );
+      if (existingObject.rowCount !== 0) return null;
+
       const id = randomUUID();
       const result = await client.query<ObjectRow>(
         `INSERT INTO encrypted_objects
