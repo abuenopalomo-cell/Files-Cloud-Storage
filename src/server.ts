@@ -149,6 +149,32 @@ export function buildServer(options: ServerOptions = {}) {
     return { account: accountView(account) };
   });
 
+  app.post("/v1/account/tokens/rotate", async (request, reply) => {
+    setNoStore(reply);
+    const account = await requireAccount(request, reply);
+    if (!account || !repository) return;
+    const currentToken = bearerToken(request);
+    if (!currentToken) return reply.code(401).send({ error: "unauthorized" });
+    const newToken = `lyx_${randomBytes(32).toString("base64url")}`;
+    const rotated = await repository.rotateToken(account.id, hashToken(currentToken), hashToken(newToken));
+    if (!rotated) return reply.code(401).send({ error: "token_rotation_failed" });
+    return reply.code(200).send({
+      apiToken: newToken,
+      tokenWarning: "The previous token has been revoked. Store this token in secure device storage; it is shown once.",
+    });
+  });
+
+  app.delete("/v1/account/tokens/current", async (request, reply) => {
+    setNoStore(reply);
+    const account = await requireAccount(request, reply);
+    if (!account || !repository) return;
+    const currentToken = bearerToken(request);
+    if (!currentToken) return reply.code(401).send({ error: "unauthorized" });
+    const revoked = await repository.revokeToken(account.id, hashToken(currentToken));
+    if (!revoked) return reply.code(401).send({ error: "token_revocation_failed" });
+    return reply.code(204).send();
+  });
+
   app.put("/v1/account/crypto-envelope", async (request, reply) => {
     setNoStore(reply);
     const account = await requireAccount(request, reply);
