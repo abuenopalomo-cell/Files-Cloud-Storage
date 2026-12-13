@@ -216,7 +216,7 @@ if (process.argv[1] !== undefined &&
       pool = new Pool({ connectionString: databaseUrl, max: 5 });
       repository = new PgAccountRepository(pool);
     }
-    const app = buildServer({ repository });
+    const app = buildServer(repository ? { repository } : {});
     if (pool) app.addHook("onClose", async () => pool?.end());
     const host = process.env.HOST ?? "127.0.0.1";
     const port = Number(process.env.PORT ?? "8787");
