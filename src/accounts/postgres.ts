@@ -145,6 +145,12 @@ export class PgAccountRepository implements AccountRepository {
 
   async releaseQuota(accountId: string, reservationId: string): Promise<boolean> {
     return inTransaction(this.pool, async (client) => {
+      // Keep lock order consistent with reserveQuota/getUsage to avoid deadlocks.
+      const account = await client.query(
+        "SELECT id FROM accounts WHERE id = $1 FOR UPDATE",
+        [accountId],
+      );
+      if (account.rowCount === 0) return false;
       const result = await client.query<{ bytes: string }>(
         `UPDATE quota_reservations
          SET status = 'released'
