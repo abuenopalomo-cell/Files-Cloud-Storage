@@ -30,9 +30,11 @@ function parseEncryptedBundle(value: unknown): Record<string, unknown> | null {
 
 function parseEncryptedMetadata(value: unknown): Record<string, unknown> | null {
   if (!isRecord(value) || value.version !== 1 ||
+      typeof value.fileId !== "string" ||
       typeof value.nonce !== "string" || typeof value.ciphertext !== "string") return null;
-  // AES-GCM nonce (96-bit) and ciphertext+tag are URL-safe Base64 without padding.
-  if (!/^[A-Za-z0-9_-]{16}$/.test(value.nonce) ||
+  // Opaque 128-bit file ID, 96-bit AES-GCM nonce, and ciphertext+tag are base64url.
+  if (!/^[A-Za-z0-9_-]{22}$/.test(value.fileId) ||
+      !/^[A-Za-z0-9_-]{16}$/.test(value.nonce) ||
       !/^[A-Za-z0-9_-]{22,20000}$/.test(value.ciphertext)) return null;
   if (Buffer.byteLength(JSON.stringify(value), "utf8") > MAX_ENVELOPE_BYTES) return null;
   return value;
